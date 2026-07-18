@@ -1,0 +1,364 @@
+[
+  {
+    "id": "eval-001",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "系统支持导入哪些类型的技术文档？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "文档加载器",
+        "keywords": ["PDF", "Markdown", "GitHub README"]
+      }
+    ],
+    "reference_answer": "系统支持文本型 PDF、Markdown 文件，以及公开 GitHub 仓库根目录中的 README。",
+    "tags": ["single_document_fact"]
+  },
+  {
+    "id": "eval-002",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "文档分块可以选择哪三种 chunk size？",
+    "expected_sources": [
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.2 文档分块",
+        "keywords": ["256", "512", "1024"]
+      }
+    ],
+    "reference_answer": "可选的 chunk size 为 256、512 和 1024，并以所选 embedding 模型 tokenizer 的 token 数计量。",
+    "tags": ["single_document_fact"]
+  },
+  {
+    "id": "eval-003",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "向量检索接口中 candidate_k 和 final_k 的默认值与允许范围是什么？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "向量检索 API",
+        "keywords": ["candidate_k", "final_k", "20", "5", "1", "100"]
+      }
+    ],
+    "reference_answer": "candidate_k 默认是 20，final_k 默认是 5；两者都允许取 1 到 100。关闭 rerank 时，final_k 不能大于 candidate_k。",
+    "tags": ["single_document_fact", "keyword"]
+  },
+  {
+    "id": "eval-004",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "同一个知识库如何识别重复导入的文档？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "文档导入 API",
+        "keywords": ["SHA256", "重复文档", "知识库"]
+      }
+    ],
+    "reference_answer": "系统按原始内容计算 SHA256；同一知识库内若内容哈希重复，就拒绝再次导入。",
+    "tags": ["single_document_fact", "keyword"]
+  },
+  {
+    "id": "eval-005",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "一次文档导入从开始到成功会经历哪些状态，处理失败时又应如何保证检索数据一致？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "文档导入 API",
+        "keywords": ["pending", "processing", "ready", "failed"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.1 文档导入",
+        "keywords": ["失败", "可检索", "残缺数据"]
+      }
+    ],
+    "reference_answer": "导入记录依次进入 pending、processing，成功后变为 ready，解析、切分或向量化失败则变为 failed 并保存原因。失败导入不能留下可检索的残缺 chunk。",
+    "tags": ["cross_paragraph"]
+  },
+  {
+    "id": "eval-006",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "启用 rerank 后候选结果如何处理，并且哪些隔离边界不能被改变？",
+    "expected_sources": [
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.4 可选 rerank",
+        "keywords": ["候选集", "二次排序", "知识库隔离"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.3 向量化与检索",
+        "keywords": ["当前用户", "知识库范围"]
+      }
+    ],
+    "reference_answer": "启用 rerank 时，系统只对向量检索得到的候选集二次排序，再选择最终上下文。rerank 不能引入新文档候选，也不能改变当前用户和知识库的隔离范围。",
+    "tags": ["cross_paragraph"]
+  },
+  {
+    "id": "eval-007",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "系统怎样防止生成无依据答案，并如何判断引用确实来自检索上下文？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "带来源引用的答案生成",
+        "keywords": ["insufficient_context", "citation_chunk_ids", "quote", "grounding_score"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.5 带来源引用的问答",
+        "keywords": ["证据不足", "可靠回答"]
+      }
+    ],
+    "reference_answer": "证据不足时系统明确拒答。服务端只保留指向本次检索 chunk 的引用，并要求引用原文能在相应 chunk 中精确找到；没有可验证 claim 或引用时同样拒答。",
+    "tags": ["cross_paragraph"]
+  },
+  {
+    "id": "eval-008",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "Docker Compose 会启动哪些服务，启动后如何分别访问后端健康检查和前端？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "Docker Compose 启动",
+        "keywords": ["FastAPI", "Streamlit", "PostgreSQL", "8000", "8501"]
+      },
+      {
+        "document_name": "README.md",
+        "heading": "当前范围",
+        "keywords": ["三个服务", "健康检查"]
+      }
+    ],
+    "reference_answer": "Compose 启动 FastAPI API、Streamlit 和 PostgreSQL 三个服务。后端健康检查位于 http://127.0.0.1:8000/health，前端位于 http://127.0.0.1:8501。",
+    "tags": ["cross_paragraph"]
+  },
+  {
+    "id": "eval-009",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "EMBEDDING_MODEL 与 EMBEDDING_DIMENSION 分别控制什么？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "Embedding 与 chunk 持久化",
+        "keywords": ["EMBEDDING_MODEL", "EMBEDDING_DIMENSION", "向量维度"]
+      }
+    ],
+    "reference_answer": "EMBEDDING_MODEL 选择 sentence-transformers 模型，EMBEDDING_DIMENSION 统一约束模型输出、应用配置与 chunks.embedding 数据库列的向量维度。",
+    "tags": ["keyword"]
+  },
+  {
+    "id": "eval-010",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "估算 Chat API 费用使用哪两个环境变量？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "完整问答 API",
+        "keywords": ["MODEL_INPUT_COST_PER_1M", "MODEL_OUTPUT_COST_PER_1M"]
+      }
+    ],
+    "reference_answer": "输入和输出的每百万 token 单价分别由 MODEL_INPUT_COST_PER_1M 和 MODEL_OUTPUT_COST_PER_1M 配置。",
+    "tags": ["keyword"]
+  },
+  {
+    "id": "eval-011",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "哪些 API 使用 X-User-ID 来执行用户与知识库隔离？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "文档导入 API",
+        "keywords": ["X-User-ID", "所有权"]
+      },
+      {
+        "document_name": "README.md",
+        "heading": "向量检索 API",
+        "keywords": ["X-User-ID", "指定知识库"]
+      },
+      {
+        "document_name": "README.md",
+        "heading": "完整问答 API",
+        "keywords": ["X-User-ID", "知识库所有权"]
+      }
+    ],
+    "reference_answer": "文档导入/管理、知识库向量检索和完整问答 API 都使用 X-User-ID，并在访问知识库数据前校验用户所有权。",
+    "tags": ["keyword", "cross_paragraph"]
+  },
+  {
+    "id": "eval-012",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "Recall@k 和 MRR 在项目中用什么标注进行评估？",
+    "expected_sources": [
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.7 评估与统计",
+        "keywords": ["Recall@k", "MRR", "相关文档", "chunk 标注"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "4.8 EvaluationCase 与 EvaluationResult",
+        "keywords": ["命中排名", "倒数排名"]
+      }
+    ],
+    "reference_answer": "评估集为每个问题标注标准相关文档或 chunk。系统据此计算不同 k 下的命中与 Recall@k，并对各问题首次相关结果的倒数排名求平均得到 MRR。",
+    "tags": ["keyword", "cross_paragraph"]
+  },
+  {
+    "id": "eval-013",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "我换了文本向量模型但没改数据库，还能直接启动吗？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "数据库迁移",
+        "keywords": ["模型输出维度", "EMBEDDING_DIMENSION", "数据库列维度"]
+      },
+      {
+        "document_name": "README.md",
+        "heading": "主机直接运行",
+        "keywords": ["启动", "校验", "一致"]
+      }
+    ],
+    "reference_answer": "不一定。启动时会校验模型输出维度、EMBEDDING_DIMENSION 和数据库列维度是否一致；如果新模型维度不同，需要更新配置并通过新的 Alembic 迁移同步列类型。",
+    "tags": ["semantic_paraphrase"]
+  },
+  {
+    "id": "eval-014",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "只有图片、完全搜不到文字的 PDF 能靠这个系统识别内容吗？",
+    "expected_sources": [
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "3. 明确非目标",
+        "keywords": ["OCR", "扫描版", "纯图片 PDF"]
+      }
+    ],
+    "reference_answer": "不能保证。MVP 不做 OCR，因此扫描版或纯图片 PDF 不保证能够导入并识别文本。",
+    "tags": ["semantic_paraphrase"]
+  },
+  {
+    "id": "eval-015",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "如果一个相关片段都没找着，系统还会让大模型凭常识回答吗？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "完整问答 API",
+        "keywords": ["检索结果为空", "insufficient_context", "不会调用 Chat API"]
+      }
+    ],
+    "reference_answer": "不会。检索结果为空时系统直接返回 insufficient_context=true，并且不调用 Chat API。",
+    "tags": ["semantic_paraphrase"]
+  },
+  {
+    "id": "eval-016",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "能不能给系统一个私有仓库地址，让它把仓库里所有文档都作为知识来源？",
+    "expected_sources": [
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.1 文档导入",
+        "keywords": ["公开 GitHub", "根目录 README"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "3. 明确非目标",
+        "keywords": ["PDF", "Markdown", "GitHub README", "文档源"]
+      }
+    ],
+    "reference_answer": "不能。当前只支持公开 GitHub 仓库，并且只导入根目录 README；也不支持把仓库内其他类型的全部文档作为新的文档源。",
+    "tags": ["semantic_paraphrase", "cross_paragraph"]
+  },
+  {
+    "id": "eval-017",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "PDF 和 Markdown 的来源位置分别怎样保留？",
+    "expected_sources": [
+      {
+        "document_name": "sample.md",
+        "heading": "来源定位",
+        "keywords": ["PDF", "页码", "Markdown", "标题层级", "行号"]
+      }
+    ],
+    "reference_answer": "PDF 保留页码；Markdown 保留标题层级和行号，以便答案引用可定位到原文。",
+    "tags": ["single_document_fact"]
+  },
+  {
+    "id": "eval-018",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "后端健康检查接口返回什么内容？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "启动后端",
+        "keywords": ["GET /health", "status", "ok"]
+      }
+    ],
+    "reference_answer": "访问 GET /health 会返回 {\"status\": \"ok\"}。",
+    "tags": ["single_document_fact"]
+  },
+  {
+    "id": "eval-019",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "256、512、1024 三种 chunk size 各自默认使用多大的 overlap？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "文本分块",
+        "keywords": ["256/32", "512/64", "1024/128", "overlap"]
+      }
+    ],
+    "reference_answer": "三组 chunk size/overlap 配置分别是 256/32、512/64 和 1024/128。",
+    "tags": ["single_document_fact", "keyword"]
+  },
+  {
+    "id": "eval-020",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "上游 Chat API 没有返回 token usage 时，系统会如何记录费用？",
+    "expected_sources": [
+      {
+        "document_name": "README.md",
+        "heading": "完整问答 API",
+        "keywords": ["token 用量", "estimated_cost", "null"]
+      },
+      {
+        "document_name": "PROJECT_SPEC.md",
+        "heading": "2.7 评估与统计",
+        "keywords": ["未知", "无依据估算"]
+      }
+    ],
+    "reference_answer": "对应 token 用量应记为未知，estimated_cost 记为 null，系统不会在缺少上游用量数据时自行估算。",
+    "tags": ["cross_paragraph", "semantic_paraphrase"]
+  },
+  {
+    "id": "eval-021",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "系统经过压测后每秒最多能稳定处理多少次问答请求？",
+    "expected_sources": [],
+    "reference_answer": "当前知识库没有提供压测结果或每秒稳定问答请求数，无法可靠回答。",
+    "tags": ["unanswerable"]
+  },
+  {
+    "id": "eval-022",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "生产环境应为 PostgreSQL 数据卷预留多少 GB 磁盘空间？",
+    "expected_sources": [],
+    "reference_answer": "当前知识库没有给出生产环境 PostgreSQL 数据卷的容量规划，无法可靠回答。",
+    "tags": ["unanswerable"]
+  },
+  {
+    "id": "eval-023",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "项目指定的 OpenAI-compatible Chat API 供应商 SLA 是多少？",
+    "expected_sources": [],
+    "reference_answer": "当前知识库没有指定 Chat API 供应商，也没有提供任何供应商 SLA，无法可靠回答。",
+    "tags": ["unanswerable"]
+  },
+  {
+    "id": "eval-024",
+    "knowledge_base_id": "00000000-0000-4000-8000-000000000014",
+    "question": "管理员账号密码必须每隔多少天轮换一次？",
+    "expected_sources": [],
+    "reference_answer": "当前知识库没有管理员账号或密码轮换策略，无法可靠回答。",
+    "tags": ["unanswerable"]
+  }
+]

@@ -1,0 +1,85 @@
+x-app-environment: &app-environment
+  APP_NAME: "${APP_NAME:-RAG 技术文档问答系统}"
+  APP_ENVIRONMENT: "${APP_ENVIRONMENT:-development}"
+  DATABASE_URL: "${DATABASE_URL:-postgresql+psycopg://rag:rag@postgres:5432/rag}"
+  CHAT_API_KEY: "${CHAT_API_KEY:-}"
+  CHAT_BASE_URL: "${CHAT_BASE_URL:-https://api.example.com/v1}"
+  CHAT_MODEL: "${CHAT_MODEL:-replace-with-your-chat-model}"
+  EMBEDDING_MODEL: "${EMBEDDING_MODEL:-replace-with-your-embedding-model}"
+  EMBEDDING_DIMENSION: "${EMBEDDING_DIMENSION:-384}"
+  RERANK_MODEL: "${RERANK_MODEL:-replace-with-your-rerank-model}"
+  EVALUATION_DATASET_PATH: "${EVALUATION_DATASET_PATH:-eval_data/questions.json}"
+  MODEL_INPUT_COST_PER_1M: "${MODEL_INPUT_COST_PER_1M:-0}"
+  MODEL_OUTPUT_COST_PER_1M: "${MODEL_OUTPUT_COST_PER_1M:-0}"
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg16-bookworm
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment: *app-environment
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - streamlit
+      - run
+      - ui/streamlit_app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+    environment:
+      <<: *app-environment
+      API_BASE_URL: "${STREAMLIT_API_BASE_URL:-http://api:8000}"
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  postgres_data:
