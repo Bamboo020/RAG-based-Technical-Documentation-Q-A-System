@@ -18,6 +18,11 @@ COPY app ./app
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY ui ./ui
+
+# Install only the local packages; runtime dependencies are already cached above.
+# This keeps `app` and `ui` importable when Streamlit executes a file by path.
+RUN python -m pip install --no-deps .
+
 COPY scripts ./scripts
 COPY eval_data ./eval_data
 COPY docs ./docs

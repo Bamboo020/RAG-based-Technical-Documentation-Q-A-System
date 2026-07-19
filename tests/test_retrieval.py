@@ -16,7 +16,7 @@ from sqlalchemy.pool import StaticPool
 from app.api import retrieval as retrieval_api
 from app.database import Base, get_db
 from app.main import app
-from app.models import Chunk, KnowledgeBase, User
+from app.models import KnowledgeBase, User
 from app.repositories.chunks import ChunkRepository, VectorSearchResult
 from app.services.retrieval import VectorRetrievalService
 

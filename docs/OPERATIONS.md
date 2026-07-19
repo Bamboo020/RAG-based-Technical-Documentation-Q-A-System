@@ -24,6 +24,14 @@ uvicorn app.main:app --reload
 API 启动时会把上次进程中断遗留的 `pending`/`processing` 文档标记为 `failed`，并清理
 它们的不完整 chunks。失败文档可重新上传。
 
+文档导入使用 FastAPI 进程内后台任务，完整实验矩阵在发起请求中同步执行。这符合当前
+单机 MVP 范围，但不提供跨进程队列、自动重试、任务取消或断点续跑。不要把当前部署直接
+用于高并发或需要任务持久化的场景。
+
+`X-User-ID` 是演示环境的简化身份边界，只负责验证用户存在和数据所有权，不是不可伪造的
+认证凭证。Compose 默认只把 API 和 Streamlit 绑定到 `127.0.0.1`；如需暴露到不可信网络，
+必须先在反向代理或应用层接入真实认证，并由可信组件注入用户身份。
+
 embedding 层会把超过模型最大序列长度的 chunk 切成内部窗口，分别编码后取均值，避免
 sentence-transformers 静默截断长 chunk。升级该逻辑或更换同维度模型后，可在已有备份基础上
 原子重算全部已存向量：
@@ -33,6 +41,14 @@ docker compose run --rm api python -m scripts.reembed_chunks
 ```
 
 也可通过 `--knowledge-base-id UUID` 只处理一个知识库。模型维度与数据库列维度不一致时脚本会拒绝执行。
+
+迁移 `20260719_0005` 为 `chunks.embedding` 创建使用 `vector_cosine_ops` 的 HNSW 索引。
+升级后可确认索引存在：
+
+```bash
+docker compose exec postgres psql -U rag -d rag -c \
+  "SELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'ix_chunks_embedding_hnsw';"
+```
 
 ## 数据库备份与恢复演练
 
@@ -92,7 +108,8 @@ python -m scripts.run_evaluation eval_data/questions.local.json --judge-answers
 ```bash
 python -m pip check
 python -m scripts.validate_eval_data eval_data/questions.json
-pytest
+ruff check app ui scripts tests alembic
+pytest --cov --cov-report=term-missing
 docker compose config
 docker compose build
 docker compose up -d

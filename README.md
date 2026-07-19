@@ -56,9 +56,10 @@ docker compose down
 alembic upgrade head
 ```
 
-迁移会启用 `vector` extension、创建 T03 定义的六张数据表，并按
-`EMBEDDING_DIMENSION` 将 `chunks.embedding` 收紧为固定维度。修改维度配置后需要
-通过新的数据库迁移同步列类型。回退初始迁移可运行：
+迁移会启用 `vector` extension、创建六张数据表，按 `EMBEDDING_DIMENSION` 将
+`chunks.embedding` 收紧为固定维度，创建余弦检索 HNSW 索引，并通过组合外键保证
+冗余的用户、知识库和文档归属一致。修改维度配置后需要通过新的数据库迁移同步列类型。
+回退初始迁移可运行：
 
 ```bash
 alembic downgrade base
@@ -115,6 +116,17 @@ PDF/Markdown 或输入公开 GitHub 仓库 URL，并可查看处理状态、chun
 ```bash
 pytest
 ```
+
+发布前的静态检查和覆盖率门禁：
+
+```bash
+ruff check app ui scripts tests alembic
+pytest --cov --cov-report=term-missing
+```
+
+普通本地测试会跳过真实 PostgreSQL 用例。CI 会在迁移后的 pgvector 数据库上设置
+`TEST_DATABASE_URL`，验证向量写入、余弦检索、用户/知识库隔离、组合归属约束和 HNSW
+索引。需要在主机手动运行时，应将该变量指向专用测试数据库，不要使用生产数据库。
 
 ## 文档加载器
 

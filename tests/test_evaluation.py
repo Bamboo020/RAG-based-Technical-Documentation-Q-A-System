@@ -12,7 +12,6 @@ import pytest
 from app.repositories.chunks import VectorSearchResult
 from app.repositories.evaluation_results import EvaluationResultRepository
 from app.services.evaluation import (
-    AnswerQualityJudgment,
     EvaluationCase,
     EvaluationQuestionRunner,
     LLMAnswerQualityJudge,

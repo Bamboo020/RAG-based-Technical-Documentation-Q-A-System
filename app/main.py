@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 
 from app.api.documents import router as documents_router
 from app.api.experiments import router as experiments_router
@@ -48,6 +49,13 @@ app.include_router(documents_router, prefix=API_V1_PREFIX)
 app.include_router(retrieval_router, prefix=API_V1_PREFIX)
 app.include_router(qa_router, prefix=API_V1_PREFIX)
 app.include_router(experiments_router, prefix=API_V1_PREFIX)
+
+
+@app.get("/", include_in_schema=False)
+def api_documentation() -> RedirectResponse:
+    """Send browser visits at the API root to the interactive documentation."""
+
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/health", response_model=HealthResponse)

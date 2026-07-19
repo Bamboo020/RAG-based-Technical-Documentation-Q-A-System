@@ -92,9 +92,10 @@ def test_ownership_foreign_keys_are_present_and_cascade_on_delete() -> None:
     }
 
     for (table_name, column_name), target in expected_targets.items():
-        foreign_key = next(iter(Base.metadata.tables[table_name].c[column_name].foreign_keys))
-        assert foreign_key.target_fullname == target
-        assert foreign_key.ondelete == "CASCADE"
+        foreign_keys = Base.metadata.tables[table_name].c[column_name].foreign_keys
+        matching = [item for item in foreign_keys if item.target_fullname == target]
+        assert len(matching) == 1
+        assert matching[0].ondelete == "CASCADE"
 
 
 def test_filtering_and_join_columns_are_indexed() -> None:
@@ -134,10 +135,16 @@ def test_uniqueness_constraints_protect_model_identity() -> None:
     }
 
     assert ("user_id", "name") in knowledge_base_unique_columns
+    assert ("id", "user_id") in knowledge_base_unique_columns
     assert (
         "knowledge_base_id",
         "content_hash",
         "chunk_size",
+    ) in document_unique_columns
+    assert (
+        "id",
+        "user_id",
+        "knowledge_base_id",
     ) in document_unique_columns
     assert ("document_id", "chunk_index") in chunk_unique_columns
 

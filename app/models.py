@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     Text,
@@ -49,13 +50,22 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     documents: Mapped[list[Document]] = relationship(
-        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        overlaps="documents,knowledge_base",
     )
     chunks: Mapped[list[Chunk]] = relationship(
-        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        overlaps="chunks,document,knowledge_base",
     )
     qa_logs: Mapped[list[QALog]] = relationship(
-        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        overlaps="knowledge_base,qa_logs",
     )
 
 
@@ -65,6 +75,7 @@ class KnowledgeBase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "knowledge_bases"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_knowledge_bases_user_name"),
+        UniqueConstraint("id", "user_id", name="uq_knowledge_bases_id_user"),
     )
 
     user_id: Mapped[UUID] = mapped_column(
@@ -78,16 +89,19 @@ class KnowledgeBase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="knowledge_base",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        overlaps="documents,user",
     )
     chunks: Mapped[list[Chunk]] = relationship(
         back_populates="knowledge_base",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        overlaps="chunks,document,user",
     )
     qa_logs: Mapped[list[QALog]] = relationship(
         back_populates="knowledge_base",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        overlaps="qa_logs,user",
     )
 
 
@@ -101,6 +115,18 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "content_hash",
             "chunk_size",
             name="uq_documents_knowledge_base_content_hash_chunk_size",
+        ),
+        UniqueConstraint(
+            "id",
+            "user_id",
+            "knowledge_base_id",
+            name="uq_documents_id_user_knowledge_base",
+        ),
+        ForeignKeyConstraint(
+            ["knowledge_base_id", "user_id"],
+            ["knowledge_bases.id", "knowledge_bases.user_id"],
+            name="fk_documents_knowledge_base_owner",
+            ondelete="CASCADE",
         ),
         CheckConstraint(
             "source_type IN ('pdf', 'markdown', 'github_readme')",
@@ -120,7 +146,6 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     knowledge_base_id: Mapped[UUID] = mapped_column(
-        ForeignKey("knowledge_bases.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -136,12 +161,19 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     error_message: Mapped[str | None] = mapped_column(Text)
 
-    user: Mapped[User] = relationship(back_populates="documents")
-    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="documents")
+    user: Mapped[User] = relationship(
+        back_populates="documents",
+        overlaps="documents,knowledge_base",
+    )
+    knowledge_base: Mapped[KnowledgeBase] = relationship(
+        back_populates="documents",
+        overlaps="documents,user",
+    )
     chunks: Mapped[list[Chunk]] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        overlaps="chunks,knowledge_base,user",
     )
 
 
@@ -153,6 +185,18 @@ class Chunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint(
             "document_id", "chunk_index", name="uq_chunks_document_chunk_index"
         ),
+        ForeignKeyConstraint(
+            ["knowledge_base_id", "user_id"],
+            ["knowledge_bases.id", "knowledge_bases.user_id"],
+            name="fk_chunks_knowledge_base_owner",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "user_id", "knowledge_base_id"],
+            ["documents.id", "documents.user_id", "documents.knowledge_base_id"],
+            name="fk_chunks_document_owner",
+            ondelete="CASCADE",
+        ),
         CheckConstraint("chunk_index >= 0", name="chunk_index_nonnegative"),
         CheckConstraint("chunk_size > 0", name="chunk_size_positive"),
         CheckConstraint("overlap >= 0", name="overlap_nonnegative"),
@@ -163,12 +207,12 @@ class Chunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     knowledge_base_id: Mapped[UUID] = mapped_column(
-        ForeignKey("knowledge_bases.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
     document_id: Mapped[UUID] = mapped_column(
-        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+        nullable=False,
+        index=True,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer)
@@ -178,21 +222,37 @@ class Chunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     overlap: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
 
-    user: Mapped[User] = relationship(back_populates="chunks")
-    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="chunks")
-    document: Mapped[Document] = relationship(back_populates="chunks")
+    user: Mapped[User] = relationship(
+        back_populates="chunks",
+        overlaps="chunks,document,knowledge_base",
+    )
+    knowledge_base: Mapped[KnowledgeBase] = relationship(
+        back_populates="chunks",
+        overlaps="chunks,document,user",
+    )
+    document: Mapped[Document] = relationship(
+        back_populates="chunks",
+        overlaps="chunks,knowledge_base,user",
+    )
 
 
 class QALog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A persisted question, answer, citation set, and metrics snapshot."""
 
     __tablename__ = "qa_logs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["knowledge_base_id", "user_id"],
+            ["knowledge_bases.id", "knowledge_bases.user_id"],
+            name="fk_qa_logs_knowledge_base_owner",
+            ondelete="CASCADE",
+        ),
+    )
 
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     knowledge_base_id: Mapped[UUID] = mapped_column(
-        ForeignKey("knowledge_bases.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -205,8 +265,14 @@ class QALog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         JSONB, nullable=False, default=dict, server_default="{}"
     )
 
-    user: Mapped[User] = relationship(back_populates="qa_logs")
-    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="qa_logs")
+    user: Mapped[User] = relationship(
+        back_populates="qa_logs",
+        overlaps="knowledge_base,qa_logs",
+    )
+    knowledge_base: Mapped[KnowledgeBase] = relationship(
+        back_populates="qa_logs",
+        overlaps="qa_logs,user",
+    )
 
 
 class EvaluationResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):

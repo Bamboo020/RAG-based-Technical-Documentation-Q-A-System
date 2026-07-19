@@ -6,6 +6,13 @@ from types import SimpleNamespace
 from app import main
 
 
+def test_api_root_redirects_to_documentation(client: TestClient) -> None:
+    response = client.get("/", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "/docs"
+
+
 def test_health(client: TestClient) -> None:
     response = client.get("/health")
 

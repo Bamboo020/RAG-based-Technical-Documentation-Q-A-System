@@ -1,5 +1,9 @@
 # 简化版 RAG 技术文档问答系统：项目规格
 
+> 本文档以当前 MVP 实现为验收基线。问答审计以 `QALog` JSON 快照持久化，
+> 离线评测以文件数据集和 `EvaluationResult` 快照持久化；不再要求拆分独立的
+> `RetrievalResult`、`UsageMetric` 或 `EvaluationCase` 数据表。
+
 ## 1. 项目目标
 
 本项目旨在实现一个可本地或单机部署的简化版 RAG（Retrieval-Augmented Generation，检索增强生成）技术文档问答系统。用户可以将 PDF、Markdown 或 GitHub 仓库的 README 导入独立知识库，系统对文档进行解析、分块和向量化，并基于语义检索结果调用 OpenAI-compatible Chat API 生成带来源引用的回答。
@@ -14,7 +18,7 @@
 - 支持上传并导入 Markdown 文件，保留可定位来源的标题或行号信息。
 - 支持通过公开 GitHub 仓库地址导入根目录 README；系统解析并记录仓库地址、分支或提交版本以及 README 路径。
 - 对文件类型、大小、空内容、无效 GitHub 地址和下载失败提供明确错误信息。
-- 记录文档导入状态，至少包括 `pending`、`processing`、`completed` 和 `failed`。
+- 记录文档导入状态，包括 `pending`、`processing`、`ready` 和 `failed`。
 - 同一知识库内允许导入多篇文档；失败的导入不能产生可检索的残缺数据。
 
 ### 2.2 文档分块
@@ -79,7 +83,7 @@ MVP 明确不包含以下内容：
 
 ## 4. 核心数据模型
 
-以下为概念模型。具体 SQLAlchemy 字段可在实现阶段细化，但不得改变核心归属关系和隔离原则。所有主键建议使用 UUID，时间字段统一保存带时区时间。
+以下为当前 SQLAlchemy 持久化模型。主键使用 UUID，时间字段保存带时区时间。
 
 ### 4.1 User
 
@@ -88,8 +92,7 @@ MVP 明确不包含以下内容：
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 用户唯一标识 |
-| `external_id` | 调用方提供的唯一用户标识 |
-| `display_name` | 可选显示名称 |
+| `username` | 演示环境中的唯一用户名 |
 | `created_at` | 创建时间 |
 
 ### 4.2 KnowledgeBase
@@ -99,12 +102,12 @@ MVP 明确不包含以下内容：
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 知识库唯一标识 |
-| `owner_id` | 所有者，关联 `User.id` |
+| `user_id` | 所有者，关联 `User.id` |
 | `name` | 知识库名称 |
 | `description` | 可选描述 |
-| `created_at`、`updated_at` | 创建与更新时间 |
+| `created_at` | 创建时间 |
 
-约束：同一用户下知识库名称应唯一；任何查询必须同时校验 `owner_id`。
+约束：同一用户下知识库名称唯一；任何查询必须同时校验 `user_id`。
 
 ### 4.3 Document
 
@@ -113,101 +116,67 @@ MVP 明确不包含以下内容：
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 文档唯一标识 |
+| `user_id` | 冗余保存所属用户并参与组合归属约束 |
 | `knowledge_base_id` | 所属知识库 |
 | `source_type` | `pdf`、`markdown` 或 `github_readme` |
-| `name` | 展示名称 |
-| `source_uri` | GitHub 地址或受控的内部文件引用；不得暴露任意服务器路径 |
+| `filename` | 展示文件名 |
+| `source_url` | GitHub 地址，可为空；不得暴露任意服务器路径 |
 | `content_hash` | 内容哈希，用于识别重复内容 |
-| `status` | `pending`、`processing`、`completed` 或 `failed` |
+| `status` | `pending`、`processing`、`ready` 或 `failed` |
 | `error_message` | 失败原因，可为空 |
 | `chunk_size` | 本次有效处理使用的 `256`、`512` 或 `1024` |
-| `metadata` | 页数、README 分支/提交、路径等 JSON 元数据 |
-| `created_at`、`updated_at` | 创建与更新时间 |
+| `created_at` | 创建时间 |
 
-### 4.4 DocumentChunk
+### 4.4 Chunk
 
 可检索的文档分块。
 
 | 字段 | 含义 |
 | --- | --- |
 | `id` | chunk 唯一标识 |
+| `user_id` | 冗余保存所属用户并参与组合归属约束 |
 | `document_id` | 所属文档 |
 | `knowledge_base_id` | 冗余保存所属知识库，便于强制过滤和索引 |
 | `chunk_index` | 文档内块序号 |
+| `chunk_size`、`overlap` | 分块配置 |
 | `content` | chunk 文本 |
-| `token_count` | chunk token 数 |
 | `embedding` | pgvector 向量 |
 | `page_number` | PDF 页码，可为空 |
-| `section` | Markdown 标题或其他章节信息，可为空 |
-| `metadata` | 行号、字符区间等补充定位信息 |
+| `heading` | Markdown 标题或其他章节信息，可为空 |
 | `created_at` | 创建时间 |
 
-约束：`document_id + chunk_index` 唯一；向量维度必须与配置的 embedding 模型一致。
+约束：`document_id + chunk_index` 唯一；用户、知识库和文档归属由组合外键保持一致；
+向量维度必须与配置的 embedding 模型一致。
 
-### 4.5 QuestionAnswer
+### 4.5 QALog
 
-一次完整问答请求及输出。
+一次完整问答请求的可审计快照。`citations` 保存经过服务端校验的引用 JSON，
+`metrics` 保存检索、rerank、生成和总延迟、token 用量及已知费用。检索结果随 API
+响应返回；MVP 不拆分独立的检索结果和用量表。
 
 | 字段 | 含义 |
 | --- | --- |
-| `id` | 问答唯一标识 |
+| `id` | 问答日志唯一标识 |
 | `user_id` | 发起用户 |
 | `knowledge_base_id` | 查询知识库 |
-| `question` | 用户问题 |
-| `answer` | 模型回答 |
-| `retrieval_k` | 向量检索返回数量 |
-| `rerank_enabled` | 是否启用 rerank |
-| `status` | `completed` 或 `failed` |
+| `question`、`answer` | 问题与最终回答 |
+| `citations` | 已验证引用 JSON 快照 |
+| `metrics` | 延迟、token 和费用 JSON 快照 |
 | `created_at` | 创建时间 |
 
-### 4.6 RetrievalResult
+### 4.6 EvaluationResult
 
-问答使用的候选及引用快照，保证后续可以复核当时结果。
-
-| 字段 | 含义 |
-| --- | --- |
-| `id` | 结果唯一标识 |
-| `question_answer_id` | 所属问答 |
-| `chunk_id` | 命中的 chunk |
-| `retrieval_rank` | 初始检索排名 |
-| `retrieval_score` | 向量相似度分数 |
-| `rerank_rank`、`rerank_score` | rerank 结果，可为空 |
-| `used_as_context` | 是否进入最终上下文 |
-| `citation_label` | 回答中使用的引用标识，可为空 |
-
-### 4.7 UsageMetric
-
-一次问答各阶段的性能与用量统计。
-
-| 字段 | 含义 |
-| --- | --- |
-| `id` | 统计记录唯一标识 |
-| `question_answer_id` | 所属问答 |
-| `parse_latency_ms` | 解析延迟，通常用于导入统计，可为空 |
-| `embedding_latency_ms` | embedding 延迟，可为空 |
-| `retrieval_latency_ms` | 检索延迟 |
-| `rerank_latency_ms` | rerank 延迟，可为空 |
-| `generation_latency_ms` | 生成延迟 |
-| `total_latency_ms` | 端到端延迟 |
-| `prompt_tokens`、`completion_tokens`、`total_tokens` | token 用量，可为空 |
-| `estimated_cost` | 按配置价格计算的费用，可为空 |
-| `currency` | 费用币种，可为空 |
-| `model_name` | Chat 模型名称 |
-| `pricing_version` | 计价版本或计价时间，可为空 |
-
-### 4.8 EvaluationCase 与 EvaluationResult
-
-`EvaluationCase` 保存问题、所属知识库和标准相关文档或 chunk；`EvaluationResult` 保存一次评估运行中不同 `k` 值的命中排名、Recall@k、倒数排名、延迟及配置快照。MRR 在评估运行级对各问题倒数排名求平均。
+评测问题保存在版本化 JSON 数据集中。`EvaluationResult` 保存单组评测或实验矩阵的
+配置、进度、Recall@k、MRR、延迟、费用、答案质量和推荐配置快照。
 
 核心关系如下：
 
 ```text
-User 1 ── N KnowledgeBase 1 ── N Document 1 ── N DocumentChunk
-  │                │
-  │                ├── N QuestionAnswer 1 ── N RetrievalResult
-  │                │                         └── 1 UsageMetric
-  │                └── N EvaluationCase ── N EvaluationResult
-  └── N QuestionAnswer
+User 1 ── N KnowledgeBase 1 ── N Document 1 ── N Chunk
+  │                └── N QALog
+  └── N QALog
+
+EvaluationResult 保存离线评测和实验矩阵快照，并在配置中记录所属用户。
 ```
 
 ## 5. API 列表
@@ -216,30 +185,30 @@ API 统一使用 `/api/v1` 前缀。除健康检查外，知识库相关接口�
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `GET` | `/health` | 服务与数据库健康检查 |
+| `GET` | `/health` | API 进程存活检查 |
+| `GET` | `/ready` | 数据库、Alembic head 和 embedding 模型就绪检查 |
 | `POST` | `/api/v1/users` | 创建或取得简化用户 |
+| `GET` | `/api/v1/users/{user_id}` | 获取简化用户 |
 | `POST` | `/api/v1/knowledge-bases` | 创建知识库 |
 | `GET` | `/api/v1/knowledge-bases` | 列出当前用户的知识库 |
 | `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}` | 获取知识库详情 |
 | `DELETE` | `/api/v1/knowledge-bases/{knowledge_base_id}` | 删除知识库及其关联数据 |
-| `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/documents/upload` | 上传 PDF 或 Markdown，并指定 chunk size |
-| `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/documents/github-readme` | 通过公开 GitHub 地址导入 README |
-| `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}/documents` | 列出文档及处理状态 |
-| `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}/documents/{document_id}` | 获取文档详情和导入状态 |
-| `DELETE` | `/api/v1/knowledge-bases/{knowledge_base_id}/documents/{document_id}` | 删除文档及其 chunks |
+| `POST` | `/api/v1/documents/upload` | 上传 PDF 或 Markdown；表单携带知识库与 chunk size |
+| `POST` | `/api/v1/documents/github` | 通过 GitHub 仓库地址导入 README |
+| `GET` | `/api/v1/documents` | 列出文档，可按知识库过滤 |
+| `GET` | `/api/v1/documents/{document_id}` | 获取文档详情和导入状态 |
+| `DELETE` | `/api/v1/documents/{document_id}` | 删除文档及其 chunks |
 | `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/retrieve` | 执行向量检索，可选 rerank |
-| `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/questions` | 发起带来源引用的问答 |
-| `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}/questions/{question_answer_id}` | 获取问答、引用和用量统计 |
-| `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/evaluation-cases` | 新增评估样例 |
-| `POST` | `/api/v1/knowledge-bases/{knowledge_base_id}/evaluations` | 运行评估集，计算 Recall@k、MRR 和延迟 |
-| `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}/evaluations/{evaluation_id}` | 获取评估结果 |
-| `GET` | `/api/v1/knowledge-bases/{knowledge_base_id}/metrics` | 获取延迟、token 和费用汇总 |
+| `POST` | `/api/v1/qa/query` | 发起带引用、检索快照和 metrics 的问答 |
+| `POST` | `/api/v1/experiments` | 同步运行一组配置或完整 18 组实验矩阵 |
+| `GET` | `/api/v1/experiments` | 列出当前用户的实验矩阵 |
+| `GET` | `/api/v1/experiments/{run_id}` | 获取实验进度和结果快照 |
 
 MVP 的文档处理可在 FastAPI 进程内同步执行或使用轻量后台任务；无论采用哪种方式，接口都通过 `Document.status` 暴露一致的处理状态，不引入分布式任务组件。
 
 ## 6. 项目目录结构
 
-目标目录结构如下；这是后续实现的职责约定，本任务不创建这些业务文件。
+当前目录结构如下：
 
 ```text
 .
@@ -247,29 +216,16 @@ MVP 的文档处理可在 FastAPI 进程内同步执行或使用轻量后台任�
 ├── .env.example
 ├── alembic.ini
 ├── docker-compose.yml
-├── docs/
-│   └── PROJECT_SPEC.md
-├── backend/
-│   ├── alembic/
-│   │   └── versions/
-│   ├── app/
-│   │   ├── api/             # FastAPI 路由与请求/响应模型
-│   │   ├── core/            # 配置、日志和公共基础能力
-│   │   ├── db/              # SQLAlchemy 会话与数据库初始化
-│   │   ├── models/          # SQLAlchemy 数据模型
-│   │   ├── schemas/         # Pydantic 公共数据结构
-│   │   ├── services/        # 导入、分块、向量化、检索、问答和评估
-│   │   └── main.py          # FastAPI 应用入口
-│   ├── tests/
-│   ├── Dockerfile
-│   └── pyproject.toml
-├── frontend/
-│   ├── app.py               # Streamlit 应用入口
-│   ├── pages/               # 导入、问答和评估页面
-│   ├── tests/
-│   ├── Dockerfile
-│   └── requirements.txt
-└── scripts/                 # 必要的本地开发与评估脚本
+├── docs/                    # 项目规格、运维和评测说明
+├── alembic/                 # 数据库迁移
+├── app/                     # FastAPI、模型、仓储和业务服务
+├── ui/                      # Streamlit 界面与 API 客户端
+├── tests/                   # 单元、API 和可选 PostgreSQL 集成测试
+├── eval_data/               # 版本化评测数据模板
+├── scripts/                 # 评测、备份和向量重算工具
+├── Dockerfile
+├── pyproject.toml
+└── requirements.txt
 ```
 
 目录职责保持单一：API 层不直接实现检索或模型调用，业务流程放在 services；数据库实体与对外请求/响应结构分离；上传文件、模型文件、数据库数据和密钥均不进入版本控制。
@@ -290,4 +246,3 @@ MVP 在满足以下全部条件时视为完成：
 10. 核心 API、文档解析、分块、检索、引用、指标计算和隔离逻辑具备必要的单元或集成测试，相关测试全部通过。
 11. README 说明本地配置、启动、迁移、测试和基本使用方式，`.env.example` 不含真实密钥。
 12. 仓库中不包含密钥、模型文件、数据库文件或用户上传文件，也不包含本规格列出的非目标功能。
-
