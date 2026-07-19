@@ -16,7 +16,7 @@ from app.services.reranking import Reranker, get_reranker
 from app.services.retrieval import VectorRetrievalService
 
 
-router = APIRouter(prefix="/api/knowledge-bases", tags=["retrieval"])
+router = APIRouter(prefix="/knowledge-bases", tags=["retrieval"])
 
 
 def get_retrieval_embedding_provider(request: Request) -> EmbeddingProvider:

@@ -1,0 +1,13 @@
+# Runtime requirements. Exact versions are supplied by constraints.txt.
+alembic
+fastapi
+httpx
+openai
+python-multipart
+pgvector
+psycopg[binary]
+pymupdf
+sentence-transformers
+sqlalchemy
+streamlit
+uvicorn[standard]

@@ -187,6 +187,25 @@ def test_github_loader_wraps_network_errors(monkeypatch: pytest.MonkeyPatch) -> 
         GitHubReadmeLoader(timeout=1).load("https://github.com/acme/widgets")
 
 
+def test_github_loader_sends_configured_token_without_exposing_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests = []
+
+    def fake_urlopen(request, timeout: float):
+        requests.append(request)
+        return FakeResponse({"default_branch": "main"})
+
+    monkeypatch.setattr(loaders_module, "urlopen", fake_urlopen)
+    loader = GitHubReadmeLoader(token="secret-token")
+
+    with pytest.raises(LoaderError, match="README response"):
+        loader.load("https://github.com/acme/widgets")
+
+    assert requests
+    assert requests[0].get_header("Authorization") == "Bearer secret-token"
+
+
 def test_github_loader_rejects_empty_readme(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

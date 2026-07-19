@@ -23,7 +23,7 @@ from app.services.qa import QAQueryService
 from app.services.reranking import Reranker, get_reranker
 
 
-router = APIRouter(prefix="/api/qa", tags=["qa"])
+router = APIRouter(prefix="/qa", tags=["qa"])
 
 
 def get_qa_embedding_provider(request: Request) -> EmbeddingProvider:

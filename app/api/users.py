@@ -9,7 +9,7 @@ from app.repositories.users import get_or_create_user, get_user
 from app.schemas import UserCreate, UserResponse
 
 
-router = APIRouter(prefix="/api/users", tags=["users"])
+router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

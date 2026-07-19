@@ -36,6 +36,17 @@ def _read_positive_int(
     return value
 
 
+def _read_bool(environment: Mapping[str, str], name: str, default: bool = False) -> bool:
+    """Read a conventional boolean environment variable."""
+
+    raw_value = environment.get(name, str(default)).strip().lower()
+    if raw_value in {"1", "true", "yes", "on"}:
+        return True
+    if raw_value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean")
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     """Configuration shared by the API and Streamlit processes."""
@@ -68,6 +79,15 @@ class Settings:
             "EVALUATION_DATASET_PATH", "eval_data/questions.json"
         )
     )
+    evaluation_judge_enabled: bool = field(
+        default_factory=lambda: _read_bool(
+            os.environ,
+            "EVALUATION_JUDGE_ENABLED",
+        )
+    )
+    evaluation_judge_model: str = field(
+        default_factory=lambda: os.getenv("EVALUATION_JUDGE_MODEL", "")
+    )
     model_input_cost_per_1m: float = field(
         default_factory=lambda: _read_float(os.environ, "MODEL_INPUT_COST_PER_1M")
     )
@@ -95,6 +115,11 @@ class Settings:
             evaluation_dataset_path=values.get(
                 "EVALUATION_DATASET_PATH", "eval_data/questions.json"
             ),
+            evaluation_judge_enabled=_read_bool(
+                values,
+                "EVALUATION_JUDGE_ENABLED",
+            ),
+            evaluation_judge_model=values.get("EVALUATION_JUDGE_MODEL", ""),
             model_input_cost_per_1m=_read_float(
                 values, "MODEL_INPUT_COST_PER_1M"
             ),

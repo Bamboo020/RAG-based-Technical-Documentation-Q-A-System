@@ -111,10 +111,17 @@ class StructureAwareTextSplitter:
             encoded = self.tokenizer(text)
         else:
             try:
-                encoded = encode(text, add_special_tokens=False)
+                encoded = encode(
+                    text,
+                    add_special_tokens=False,
+                    verbose=False,
+                )
             except TypeError:
-                # Small test/adaptor tokenizers sometimes only accept the text.
-                encoded = encode(text)
+                try:
+                    encoded = encode(text, add_special_tokens=False)
+                except TypeError:
+                    # Small test/adaptor tokenizers sometimes only accept the text.
+                    encoded = encode(text)
         return len(encoded)
 
     def split_document(self, document: ParsedDocument) -> list[TextChunk]:

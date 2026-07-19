@@ -16,27 +16,27 @@ def test_client_uses_public_api_routes_and_user_header() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         path = request.url.path
-        if path == "/api/users":
+        if path == "/api/v1/users":
             return httpx.Response(201, json={"id": "user-1", "username": "alice"})
-        if path == "/api/knowledge-bases" and request.method == "GET":
+        if path == "/api/v1/knowledge-bases" and request.method == "GET":
             return httpx.Response(200, json=[{"id": "kb-1", "name": "Docs"}])
-        if path == "/api/knowledge-bases":
+        if path == "/api/v1/knowledge-bases":
             return httpx.Response(201, json={"id": "kb-1", "name": "Docs"})
-        if path == "/api/documents" and request.method == "GET":
+        if path == "/api/v1/documents" and request.method == "GET":
             return httpx.Response(200, json=[])
-        if path == "/api/documents/upload":
+        if path == "/api/v1/documents/upload":
             return httpx.Response(202, json={"id": "doc-1", "filename": "guide.md"})
-        if path == "/api/documents/github":
+        if path == "/api/v1/documents/github":
             return httpx.Response(202, json={"id": "doc-2", "filename": "README.md"})
-        if path == "/api/documents/doc-1":
+        if path == "/api/v1/documents/doc-1":
             return httpx.Response(204)
-        if path == "/api/qa/query":
+        if path == "/api/v1/qa/query":
             return httpx.Response(200, json={"answer": "Use Alembic."})
-        if path == "/api/experiments" and request.method == "POST":
+        if path == "/api/v1/experiments" and request.method == "POST":
             return httpx.Response(201, json={"run_id": "matrix-1"})
-        if path == "/api/experiments" and request.method == "GET":
+        if path == "/api/v1/experiments" and request.method == "GET":
             return httpx.Response(200, json=[{"run_id": "matrix-1"}])
-        if path == "/api/experiments/matrix-1":
+        if path == "/api/v1/experiments/matrix-1":
             return httpx.Response(200, json={"run_id": "matrix-1"})
         raise AssertionError(f"Unexpected request: {request.method} {path}")
 
@@ -88,14 +88,14 @@ def test_client_uses_public_api_routes_and_user_header() -> None:
     finally:
         client.close()
 
-    authenticated = [request for request in requests if request.url.path != "/api/users"]
+    authenticated = [request for request in requests if request.url.path != "/api/v1/users"]
     assert authenticated
     assert all(request.headers["X-User-ID"] == "user-1" for request in authenticated)
 
     document_list = next(
         request
         for request in requests
-        if request.url.path == "/api/documents" and request.method == "GET"
+        if request.url.path == "/api/v1/documents" and request.method == "GET"
     )
     assert document_list.url.params["knowledge_base_id"] == "kb-1"
 
@@ -108,7 +108,7 @@ def test_client_uses_public_api_routes_and_user_header() -> None:
     assert b'filename="guide.md"' in upload_body
     assert b"# Guide" in upload_body
 
-    qa_request = next(request for request in requests if request.url.path == "/api/qa/query")
+    qa_request = next(request for request in requests if request.url.path == "/api/v1/qa/query")
     assert json.loads(qa_request.content) == {
         "knowledge_base_id": "kb-1",
         "question": "How?",
@@ -120,7 +120,7 @@ def test_client_uses_public_api_routes_and_user_header() -> None:
     experiment_request = next(
         request
         for request in requests
-        if request.url.path == "/api/experiments" and request.method == "POST"
+        if request.url.path == "/api/v1/experiments" and request.method == "POST"
     )
     assert json.loads(experiment_request.content) == {
         "run_all": False,

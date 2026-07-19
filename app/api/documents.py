@@ -49,7 +49,7 @@ _UPLOAD_TYPES = {
     ".markdown": "markdown",
 }
 
-router = APIRouter(prefix="/api/documents", tags=["documents"])
+router = APIRouter(prefix="/documents", tags=["documents"])
 _DUPLICATE_DETAIL = (
     "Document with the same content already exists in this knowledge base"
 )
@@ -346,12 +346,16 @@ def _reject_duplicate(
     content_hash: str,
     chunk_size: int,
 ) -> None:
-    if find_document_by_hash(
+    existing = find_document_by_hash(
         db,
         knowledge_base_id=knowledge_base_id,
         content_hash=content_hash,
         chunk_size=chunk_size,
-    ) is not None:
+    )
+    if existing is not None and existing.status == "failed":
+        delete_document(db, existing)
+        return
+    if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=_DUPLICATE_DETAIL,

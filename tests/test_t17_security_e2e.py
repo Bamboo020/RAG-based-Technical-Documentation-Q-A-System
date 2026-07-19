@@ -269,7 +269,7 @@ def _cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
 
 
 def _create_user(client: TestClient, username: str) -> dict[str, Any]:
-    response = client.post("/api/users", json={"username": username})
+    response = client.post("/api/v1/users", json={"username": username})
     assert response.status_code == 201
     return response.json()
 
@@ -280,7 +280,7 @@ def _create_knowledge_base(
     name: str,
 ) -> dict[str, Any]:
     response = client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers={"X-User-ID": user["id"]},
         json={"name": name},
     )
@@ -297,7 +297,7 @@ def _upload_markdown(
     filename: str = "guide.md",
 ) -> Any:
     return client.post(
-        "/api/documents/upload",
+        "/api/v1/documents/upload",
         headers={"X-User-ID": user["id"]},
         data={
             "knowledge_base_id": knowledge_base["id"],
@@ -323,11 +323,11 @@ def test_user_cannot_access_or_retrieve_another_users_knowledge_base(
     calls_before_attack = len(embedding_provider.calls)
 
     read_response = client.get(
-        f"/api/knowledge-bases/{knowledge_base['id']}",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}",
         headers={"X-User-ID": attacker["id"]},
     )
     retrieval_response = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": attacker["id"]},
         json={"query": "How are migrations applied?"},
     )
@@ -350,7 +350,7 @@ def test_deleting_knowledge_base_cascades_documents_chunks_and_qa_logs(
     knowledge_base = _create_knowledge_base(client, user, "Disposable docs")
     assert _upload_markdown(client, user, knowledge_base).status_code == 202
     answer = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -360,7 +360,7 @@ def test_deleting_knowledge_base_cascades_documents_chunks_and_qa_logs(
     assert answer.status_code == 200
 
     deleted = client.delete(
-        f"/api/knowledge-bases/{knowledge_base['id']}",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}",
         headers={"X-User-ID": user["id"]},
     )
 
@@ -456,7 +456,7 @@ def test_github_import_rejects_invalid_repository_url_before_loading(
     )
 
     response = client.post(
-        "/api/documents/github",
+        "/api/v1/documents/github",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -482,7 +482,7 @@ def test_qa_filters_fabricated_llm_citations(
     assert _upload_markdown(client, user, knowledge_base).status_code == 202
 
     response = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -509,7 +509,7 @@ def test_empty_knowledge_base_refuses_without_calling_chat_model(
     knowledge_base = _create_knowledge_base(client, user, "Empty docs")
 
     response = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -539,7 +539,7 @@ def test_rerank_switch_controls_second_stage_scoring(
     user = _create_user(client, "t17-rerank-switch")
     knowledge_base = _create_knowledge_base(client, user, "Rerank docs")
     assert _upload_markdown(client, user, knowledge_base).status_code == 202
-    path = f"/api/knowledge-bases/{knowledge_base['id']}/retrieve"
+    path = f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve"
 
     disabled = client.post(
         path,
@@ -663,7 +663,7 @@ def test_minimal_end_to_end_markdown_rag_flow_validates_citation(
     assert imported.status_code == 202
     document_id = imported.json()["id"]
     detail = client.get(
-        f"/api/documents/{document_id}",
+        f"/api/v1/documents/{document_id}",
         headers={"X-User-ID": user["id"]},
     )
     assert detail.status_code == 200
@@ -671,7 +671,7 @@ def test_minimal_end_to_end_markdown_rag_flow_validates_citation(
     assert detail.json()["chunk_count"] == 1
 
     retrieved = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": user["id"]},
         json={"query": "How do I apply database migrations?"},
     )
@@ -679,7 +679,7 @@ def test_minimal_end_to_end_markdown_rag_flow_validates_citation(
     assert len(retrieved.json()) == 1
 
     answered = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],

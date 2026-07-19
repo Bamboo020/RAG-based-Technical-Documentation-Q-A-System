@@ -76,6 +76,53 @@ def test_empty_embedding_batch_does_not_call_model() -> None:
     assert model.calls == []
 
 
+def test_long_inputs_are_windowed_and_mean_pooled_instead_of_truncated() -> None:
+    vocabulary = {word: index for index, word in enumerate("a b c d e x".split(), 1)}
+    reverse_vocabulary = {value: key for key, value in vocabulary.items()}
+
+    class WindowTokenizer:
+        def encode(self, text: str, **_kwargs: object) -> list[int]:
+            return [vocabulary[word] for word in text.split()]
+
+        def decode(self, token_ids: list[int], **_kwargs: object) -> str:
+            return " ".join(reverse_vocabulary[token_id] for token_id in token_ids)
+
+        def num_special_tokens_to_add(self, *, pair: bool = False) -> int:
+            assert pair is False
+            return 2
+
+    class WindowModel:
+        max_seq_length = 4
+        tokenizer = WindowTokenizer()
+
+        def __init__(self) -> None:
+            self.encoded_texts: list[str] = []
+
+        def get_embedding_dimension(self) -> int:
+            return 2
+
+        def encode(self, texts: list[str], **_kwargs: object) -> FakeEncoded:
+            self.encoded_texts = texts
+            return FakeEncoded(
+                [
+                    [float(len(text.split())), float(vocabulary[text.split()[0]])]
+                    for text in texts
+                ]
+            )
+
+    model = WindowModel()
+    provider = SentenceTransformerEmbeddingProvider(
+        "fake",
+        model_factory=lambda _name: model,
+    )
+
+    vectors = provider.embed_batch(["a b c d e", "x"])
+
+    assert model.encoded_texts == ["a b", "c d", "e", "x"]
+    assert vectors[0] == pytest.approx([5 / 3, 3.0])
+    assert vectors[1] == [1.0, 6.0]
+
+
 def test_provider_rejects_inconsistent_vector_dimension() -> None:
     model = FakeSentenceTransformer()
     model.encode = lambda _texts, **_kwargs: FakeEncoded([[1.0, 2.0]])  # type: ignore[method-assign]
@@ -130,6 +177,18 @@ def test_application_lifespan_runs_dimension_check_with_provider(
     )
     monkeypatch.setattr(main, "get_embedding_provider", lambda _name: provider)
     monkeypatch.setattr(main, "get_engine", lambda: engine)
+    readiness_calls: list[object] = []
+    recovery_calls: list[object] = []
+    monkeypatch.setattr(
+        main,
+        "database_readiness_checks",
+        lambda actual_engine: readiness_calls.append(actual_engine),
+    )
+    monkeypatch.setattr(
+        main,
+        "fail_interrupted_document_imports",
+        lambda actual_engine: recovery_calls.append(actual_engine),
+    )
     monkeypatch.setattr(
         main,
         "validate_embedding_setup",
@@ -145,3 +204,21 @@ def test_application_lifespan_runs_dimension_check_with_provider(
     asyncio.run(run_lifespan())
 
     assert calls == [(engine, provider, 3)]
+    assert readiness_calls == [engine]
+    assert recovery_calls == [engine]
+
+
+def test_provider_prefers_the_current_dimension_api() -> None:
+    class CurrentModel(FakeSentenceTransformer):
+        def get_embedding_dimension(self) -> int:
+            return 4
+
+        def get_sentence_embedding_dimension(self) -> int:
+            raise AssertionError("deprecated method should not be called")
+
+    provider = SentenceTransformerEmbeddingProvider(
+        "fake",
+        model_factory=lambda _name: CurrentModel(),
+    )
+
+    assert provider.dimension == 4

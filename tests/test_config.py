@@ -26,6 +26,8 @@ def test_settings_are_loaded_from_environment() -> None:
         "EMBEDDING_MODEL": "embedding-test",
         "EMBEDDING_DIMENSION": "768",
         "RERANK_MODEL": "rerank-test",
+        "EVALUATION_JUDGE_ENABLED": "true",
+        "EVALUATION_JUDGE_MODEL": "judge-test",
         "MODEL_INPUT_COST_PER_1M": "1.25",
         "MODEL_OUTPUT_COST_PER_1M": "5.5",
     }
@@ -41,6 +43,8 @@ def test_settings_are_loaded_from_environment() -> None:
     assert configured.embedding_model == "embedding-test"
     assert configured.embedding_dimension == 768
     assert configured.rerank_model == "rerank-test"
+    assert configured.evaluation_judge_enabled is True
+    assert configured.evaluation_judge_model == "judge-test"
     assert configured.model_input_cost_per_1m == 1.25
     assert configured.model_output_cost_per_1m == 5.5
 
@@ -67,3 +71,11 @@ def test_invalid_embedding_dimension_is_rejected(value: str) -> None:
         ValueError, match="EMBEDDING_DIMENSION must be a positive integer"
     ):
         Settings.from_env({"EMBEDDING_DIMENSION": value})
+
+
+def test_invalid_evaluation_judge_boolean_is_rejected() -> None:
+    with pytest.raises(
+        ValueError,
+        match="EVALUATION_JUDGE_ENABLED must be a boolean",
+    ):
+        Settings.from_env({"EVALUATION_JUDGE_ENABLED": "sometimes"})

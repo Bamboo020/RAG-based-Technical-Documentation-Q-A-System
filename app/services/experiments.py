@@ -202,8 +202,8 @@ def recommend_configuration(
         "average_cost": best.get("average_cost"),
         "average_latency_ms": best["average_latency_ms"],
         "reason": (
-            "Highest mean of Recall@k and MRR; ties prefer lower known cost, "
-            "then lower latency and smaller top_k."
+            "Highest combined available retrieval and answer-quality score; ties "
+            "prefer lower known cost, then lower latency and smaller top_k."
         ),
     }
 
@@ -228,6 +228,10 @@ def _result_summary(
 ) -> dict[str, Any]:
     recall = float(metrics[f"recall@{configuration.top_k}"])
     mrr = float(metrics["mrr"])
+    answer_quality = metrics.get("answer_quality_score")
+    quality_components = [recall, mrr]
+    if answer_quality is not None:
+        quality_components.append(float(answer_quality))
     return {
         "run_id": str(run_id),
         **asdict(configuration),
@@ -236,7 +240,8 @@ def _result_summary(
         "average_latency_ms": float(metrics["average_latency_ms"]),
         "p95_latency_ms": float(metrics["p95_latency_ms"]),
         "average_cost": metrics.get("average_cost"),
-        "quality_score": (recall + mrr) / 2,
+        "answer_quality_score": answer_quality,
+        "quality_score": sum(quality_components) / len(quality_components),
     }
 
 

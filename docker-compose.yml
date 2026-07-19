@@ -1,14 +1,24 @@
-x-app-environment: &app-environment
+x-api-environment: &api-environment
   APP_NAME: "${APP_NAME:-RAG 技术文档问答系统}"
   APP_ENVIRONMENT: "${APP_ENVIRONMENT:-development}"
-  DATABASE_URL: "${DATABASE_URL:-postgresql+psycopg://rag:rag@postgres:5432/rag}"
-  CHAT_API_KEY: "${CHAT_API_KEY:-}"
-  CHAT_BASE_URL: "${CHAT_BASE_URL:-https://api.example.com/v1}"
-  CHAT_MODEL: "${CHAT_MODEL:-replace-with-your-chat-model}"
-  EMBEDDING_MODEL: "${EMBEDDING_MODEL:-replace-with-your-embedding-model}"
+
+  DATABASE_URL: "${DATABASE_URL:?DATABASE_URL is required}"
+
+  CHAT_API_KEY: "${CHAT_API_KEY:?CHAT_API_KEY is required}"
+  CHAT_BASE_URL: "${CHAT_BASE_URL:?CHAT_BASE_URL is required}"
+  CHAT_MODEL: "${CHAT_MODEL:?CHAT_MODEL is required}"
+
+  EMBEDDING_MODEL: "${EMBEDDING_MODEL:?EMBEDDING_MODEL is required}"
   EMBEDDING_DIMENSION: "${EMBEDDING_DIMENSION:-384}"
-  RERANK_MODEL: "${RERANK_MODEL:-replace-with-your-rerank-model}"
+  RERANK_MODEL: "${RERANK_MODEL:-}"
+
+  HF_TOKEN: "${HF_TOKEN:-}"
+  HF_HOME: "/model-cache"
+  GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+
   EVALUATION_DATASET_PATH: "${EVALUATION_DATASET_PATH:-eval_data/questions.json}"
+  EVALUATION_JUDGE_ENABLED: "${EVALUATION_JUDGE_ENABLED:-false}"
+  EVALUATION_JUDGE_MODEL: "${EVALUATION_JUDGE_MODEL:-}"
   MODEL_INPUT_COST_PER_1M: "${MODEL_INPUT_COST_PER_1M:-0}"
   MODEL_OUTPUT_COST_PER_1M: "${MODEL_OUTPUT_COST_PER_1M:-0}"
 
@@ -18,13 +28,17 @@ services:
     environment:
       POSTGRES_DB: rag
       POSTGRES_USER: rag
-      POSTGRES_PASSWORD: rag
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
+
+    # 不设置 ports，PostgreSQL 只在 Docker 内部网络开放。
+    # API 仍然可以通过 postgres:5432 连接。
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
       interval: 5s
       timeout: 5s
       retries: 10
@@ -34,27 +48,79 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    environment: *app-environment
+
+    environment: *api-environment
+
+    # 仅允许当前电脑访问。
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - model_cache:/model-cache
+
     depends_on:
-      postgres:
-        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=5)"
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 60s
+
+  migration:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    command:
+      - alembic
+      - upgrade
+      - head
+
+    environment: *api-environment
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    restart: "no"
+
+  evaluation-bootstrap:
+    profiles:
+      - tools
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    command:
+      - python
+      - -m
+      - scripts.bootstrap_evaluation
+
+    environment: *api-environment
+
+    volumes:
+      - ./eval_data:/app/eval_data
+      - model_cache:/model-cache
+
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+
+    restart: "no"
 
   streamlit:
     build:
       context: .
       dockerfile: Dockerfile
+
     command:
       - streamlit
       - run
@@ -62,14 +128,21 @@ services:
       - --server.address=0.0.0.0
       - --server.port=8501
       - --server.headless=true
+      - --browser.gatherUsageStats=false
+
+    # Streamlit 只需要知道 API 地址，不需要数据库和模型密钥。
     environment:
-      <<: *app-environment
       API_BASE_URL: "${STREAMLIT_API_BASE_URL:-http://api:8000}"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+
+    # 仅允许当前电脑访问。
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
+
     depends_on:
       api:
         condition: service_healthy
+
     healthcheck:
       test:
         - CMD
@@ -79,7 +152,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 30s
 
 volumes:
   postgres_data:
+  model_cache:

@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+.pytest-temp-local/
 
 # Virtual environments and build artifacts
 .venv/
@@ -13,6 +14,7 @@ venv/
 dist/
 build/
 *.egg-info/
+.tools/
 
 # Local configuration and secrets
 .env
@@ -28,6 +30,8 @@ Thumbs.db
 # Runtime data, uploads, and local databases
 data/
 uploads/
+backups/
+eval_data/questions.local.json
 postgres_data/
 *.db
 *.sqlite

@@ -51,7 +51,14 @@ class SentenceTransformerEmbeddingProvider:
         self.model_name = model_name
         self.batch_size = batch_size
         self._model = model_factory(model_name)
-        dimension = self._model.get_sentence_embedding_dimension()
+        dimension_getter = getattr(self._model, "get_embedding_dimension", None)
+        if not callable(dimension_getter):
+            dimension_getter = getattr(
+                self._model,
+                "get_sentence_embedding_dimension",
+                None,
+            )
+        dimension = dimension_getter() if callable(dimension_getter) else None
         if not isinstance(dimension, int) or dimension <= 0:
             raise EmbeddingDimensionError(
                 f"Embedding model {model_name!r} did not report a valid dimension"
@@ -79,20 +86,97 @@ class SentenceTransformerEmbeddingProvider:
         if any(not isinstance(text, str) for text in input_texts):
             raise TypeError("All embedding inputs must be strings")
 
+        expanded_texts, input_ranges = self._expand_long_inputs(input_texts)
         encoded = self._model.encode(
-            input_texts,
+            expanded_texts,
             batch_size=self.batch_size,
             convert_to_numpy=True,
             show_progress_bar=False,
         )
         raw_vectors = encoded.tolist() if hasattr(encoded, "tolist") else encoded
-        vectors = [[float(value) for value in vector] for vector in raw_vectors]
+        window_vectors = [[float(value) for value in vector] for vector in raw_vectors]
+        validate_vectors(
+            window_vectors,
+            expected_count=len(expanded_texts),
+            expected_dimension=self.dimension,
+        )
+        vectors: list[list[float]] = []
+        for start, end in input_ranges:
+            grouped = window_vectors[start:end]
+            if len(grouped) == 1:
+                vectors.append(grouped[0])
+                continue
+            vectors.append(
+                [
+                    sum(vector[dimension] for vector in grouped) / len(grouped)
+                    for dimension in range(self.dimension)
+                ]
+            )
         validate_vectors(
             vectors,
             expected_count=len(input_texts),
             expected_dimension=self.dimension,
         )
         return vectors
+
+    def _expand_long_inputs(
+        self,
+        texts: list[str],
+    ) -> tuple[list[str], list[tuple[int, int]]]:
+        """Split inputs that exceed the model limit and retain aggregation ranges."""
+
+        maximum_length = getattr(self._model, "max_seq_length", None)
+        tokenizer = getattr(self._model, "tokenizer", None)
+        encode = getattr(tokenizer, "encode", None)
+        decode = getattr(tokenizer, "decode", None)
+        if (
+            not isinstance(maximum_length, int)
+            or maximum_length <= 0
+            or not callable(encode)
+            or not callable(decode)
+        ):
+            return texts, [(index, index + 1) for index in range(len(texts))]
+
+        special_token_getter = getattr(tokenizer, "num_special_tokens_to_add", None)
+        special_tokens = 0
+        if callable(special_token_getter):
+            try:
+                special_tokens = int(special_token_getter(pair=False))
+            except TypeError:
+                special_tokens = int(special_token_getter())
+        content_budget = maximum_length - max(special_tokens, 0)
+        if content_budget <= 0:
+            raise ValueError("Embedding model has no usable content-token budget")
+
+        expanded: list[str] = []
+        ranges: list[tuple[int, int]] = []
+        for text in texts:
+            try:
+                token_ids = list(
+                    encode(text, add_special_tokens=False, verbose=False)
+                )
+            except TypeError:
+                try:
+                    token_ids = list(encode(text, add_special_tokens=False))
+                except TypeError:
+                    token_ids = list(encode(text))
+            start = len(expanded)
+            if len(token_ids) <= content_budget:
+                expanded.append(text)
+            else:
+                for offset in range(0, len(token_ids), content_budget):
+                    window_ids = token_ids[offset : offset + content_budget]
+                    try:
+                        window = decode(
+                            window_ids,
+                            skip_special_tokens=True,
+                            clean_up_tokenization_spaces=False,
+                        )
+                    except TypeError:
+                        window = decode(window_ids)
+                    expanded.append(str(window))
+            ranges.append((start, len(expanded)))
+        return expanded, ranges
 
 
 def validate_vectors(

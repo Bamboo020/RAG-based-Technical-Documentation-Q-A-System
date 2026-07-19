@@ -25,6 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "httpx2>=2.7,<3",
     "pytest>=8.3,<9",
 ]
 

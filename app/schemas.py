@@ -13,6 +13,13 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
+class ReadinessResponse(BaseModel):
+    """Response returned when all serving dependencies are ready."""
+
+    status: Literal["ready"]
+    checks: dict[str, str]
+
+
 class UserCreate(BaseModel):
     """Payload used to create or retrieve a simplified user."""
 
@@ -236,6 +243,7 @@ class ExperimentResultResponse(ExperimentConfigurationResponse):
     average_latency_ms: float = Field(ge=0.0)
     p95_latency_ms: float = Field(ge=0.0)
     average_cost: float | None = Field(default=None, ge=0.0)
+    answer_quality_score: float | None = Field(default=None, ge=0.0, le=1.0)
     quality_score: float = Field(ge=0.0, le=1.0)
 
 

@@ -12,8 +12,10 @@ import pytest
 from app.repositories.chunks import VectorSearchResult
 from app.repositories.evaluation_results import EvaluationResultRepository
 from app.services.evaluation import (
+    AnswerQualityJudgment,
     EvaluationCase,
     EvaluationQuestionRunner,
+    LLMAnswerQualityJudge,
     OfflineEvaluationEngine,
     calculate_metrics,
 )
@@ -163,6 +165,63 @@ def test_fixed_retrieval_results_verify_all_metric_formulas() -> None:
     assert metrics["known_cost_case_count"] == 2
     assert metrics["case_results"][0]["first_relevant_rank"] == 2
     assert metrics["case_results"][0]["recall"] == 1.0
+    assert metrics["answer_quality_score"] is None
+    assert metrics["answer_quality_case_count"] == 0
+
+
+class FixedJudgeProvider:
+    def __init__(self) -> None:
+        self.calls: list[object] = []
+
+    def generate_structured(self, messages):
+        self.calls.append(messages)
+        return {
+            "correctness": {"score": 4, "reason": "Matches the reference."},
+            "completeness": {"score": 3, "reason": "One minor detail omitted."},
+            "relevance": {"score": 4, "reason": "Directly answers the question."},
+            "faithfulness": {"score": 4, "reason": "All claims are supported."},
+        }
+
+
+def test_llm_answer_judge_produces_auditable_normalized_metrics() -> None:
+    provider = FixedJudgeProvider()
+    judge = LLMAnswerQualityJudge(provider, model_name="judge-model")
+    judgment = judge.judge(
+        question="Where?",
+        reference_answer="In the guide.",
+        candidate_answer="It is in the guide.",
+        retrieved_contexts=[{"document_name": "guide.md", "content": "In guide."}],
+    )
+
+    assert judgment.normalized_score == pytest.approx(15 / 16)
+    assert judge.metadata == {
+        "kind": "llm",
+        "model": "judge-model",
+        "prompt_version": "v1",
+    }
+    assert provider.calls
+
+    case = _case("judged", [{"document_name": "guide.md"}])
+    result = _result(
+        [_retrieved("guide.md")],
+        latency_ms=12.0,
+        cost=0.01,
+        refused=False,
+        citation_validity=1.0,
+        citation_coverage=1.0,
+    )
+    metrics = calculate_metrics(
+        [(case, result)],
+        top_k=1,
+        answer_judgments={"judged": judgment},
+    )
+
+    assert metrics["answer_correctness"] == 1.0
+    assert metrics["answer_completeness"] == 0.75
+    assert metrics["answer_faithfulness"] == 1.0
+    assert metrics["answer_quality_score"] == pytest.approx(15 / 16)
+    assert metrics["answer_quality_case_count"] == 1
+    assert metrics["case_results"][0]["answer_quality"]["correctness"]["reason"]
 
 
 class FixedQuestionRunner:

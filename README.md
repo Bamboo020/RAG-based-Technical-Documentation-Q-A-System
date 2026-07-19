@@ -34,7 +34,10 @@ docker compose config
 docker compose up --build
 ```
 
-启动后 API 健康检查位于 `http://127.0.0.1:8000/health`，Streamlit 位于 `http://127.0.0.1:8501`。PostgreSQL 映射到主机 `5432` 端口。
+Compose 会先等待 PostgreSQL 健康并自动执行 `alembic upgrade head`，迁移成功后才启动 API。
+启动后 API 存活检查位于 `http://127.0.0.1:8000/health`，包含数据库、迁移版本和 embedding
+模型检查的就绪端点位于 `http://127.0.0.1:8000/ready`；Streamlit 位于
+`http://127.0.0.1:8501`。PostgreSQL 仅在 Compose 内部网络开放，不映射到主机端口。
 
 停止服务：
 
@@ -42,7 +45,8 @@ docker compose up --build
 docker compose down
 ```
 
-数据保存在 Compose 命名卷 `postgres_data` 中。
+数据保存在 Compose 命名卷 `postgres_data` 中。备份、恢复演练、评测初始化和发布前检查见
+[运维手册](docs/OPERATIONS.md)。
 
 ## 数据库迁移
 
@@ -68,10 +72,11 @@ alembic downgrade base
 python -m venv .venv
 ```
 
-激活虚拟环境后安装项目与测试依赖：
+激活虚拟环境后安装 CPU 版 PyTorch，并使用统一约束安装项目与测试依赖：
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.9.1+cpu"
+python -m pip install -c constraints.txt -e ".[dev]"
 ```
 
 如在主机上运行 API，请将 `DATABASE_URL` 中的数据库主机名从 `postgres` 改为
@@ -147,6 +152,8 @@ chunks = StructureAwareTextSplitter(
 `ChunkEmbeddingService` 将一个文档的 `TextChunk` 整批向量化，并通过
 `ChunkRepository` 原子删除该文档的旧 chunks、写入新 chunks。模型名只从
 `EMBEDDING_MODEL` 配置选择，向量维度由 `EMBEDDING_DIMENSION` 统一约束。
+超过模型最大序列长度的 chunk 会先按模型容量拆为内部窗口，窗口向量取均值后再保存，
+不会把原始 chunk 内容截断。
 
 ```python
 from app.repositories.chunks import ChunkRepository
@@ -180,11 +187,11 @@ service.embed_and_store(
 
 可用接口如下：
 
-- `POST /api/documents/upload`
-- `POST /api/documents/github`
-- `GET /api/documents`（可选 `knowledge_base_id` 查询参数）
-- `GET /api/documents/{id}`
-- `DELETE /api/documents/{id}`
+- `POST /api/v1/documents/upload`
+- `POST /api/v1/documents/github`
+- `GET /api/v1/documents`（可选 `knowledge_base_id` 查询参数）
+- `GET /api/v1/documents/{id}`
+- `DELETE /api/v1/documents/{id}`
 
 文档列表和详情响应包含只读字段 `chunk_count`，供 API 客户端展示已生成的
 chunk 数量。
@@ -233,7 +240,7 @@ X-User-ID: user-uuid
 带引用答案生成和日志持久化：
 
 ```http
-POST /api/qa/query
+POST /api/v1/qa/query
 Content-Type: application/json
 X-User-ID: user-uuid
 
@@ -264,12 +271,23 @@ X-User-ID: user-uuid
 相关性判断要求文档名一致；标注了页码或标题时也必须一致，关键词只作为数据集中的辅助信息。
 运行结果以配置和指标快照写入 `evaluation_results`：
 
+答案质量 judge 可选评价生成答案与 `reference_answer` 的正确性、完整性、相关性和忠实性；
+默认关闭以避免产生额外模型调用和费用。评分口径见
+[答案质量评估方案](docs/ANSWER_QUALITY_EVALUATION.md)。首次运行前可生成真实知识库和本地评测集：
+
+```bash
+docker compose --profile tools run --rm evaluation-bootstrap
+```
+
 ```bash
 python -m scripts.run_evaluation eval_data/questions.json \
   --chunk-size 512 \
   --top-k 5 \
   --use-rerank
 ```
+
+需要答案质量判分时显式追加 `--judge-answers`，或设置
+`EVALUATION_JUDGE_ENABLED=true` 启用实验 API 的 judge。
 
 `chunk_size` 会限制本次检索使用对应大小的 chunks。费用仅对具有上游 token usage
 的请求取平均；全部费用未知时 `average_cost` 为 `null`。
@@ -311,6 +329,8 @@ tests/                pytest 测试
 alembic/              数据库迁移环境与版本脚本
 alembic.ini           Alembic 配置
 Dockerfile            API 与 Streamlit 共用镜像
+requirements.txt      容器运行时直接依赖
+constraints.txt       本地、CI 与容器统一版本约束
 docker-compose.yml    本地三服务编排
 docs/PROJECT_SPEC.md  项目规格
 ```

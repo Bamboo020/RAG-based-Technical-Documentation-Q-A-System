@@ -18,6 +18,7 @@ from app.repositories.qa_logs import QALogRepository
 from app.schemas import ExperimentRunRequest, ExperimentRunResponse
 from app.services.evaluation import (
     DatabaseEvaluationQuestionRunner,
+    LLMAnswerQualityJudge,
     OfflineEvaluationEngine,
     load_evaluation_cases,
 )
@@ -28,9 +29,10 @@ from app.services.experiments import (
     full_experiment_matrix,
 )
 from app.services.qa import QAQueryService
+from app.services.generation import get_chat_provider
 
 
-router = APIRouter(prefix="/api/experiments", tags=["experiments"])
+router = APIRouter(prefix="/experiments", tags=["experiments"])
 
 
 @router.post("", response_model=ExperimentRunResponse, status_code=status.HTTP_201_CREATED)
@@ -76,20 +78,34 @@ def run_experiment(
         db,
         embedding_dimension=embedding_provider.dimension,
     )
+    chat_provider = get_qa_chat_provider(request)
     qa_service = QAQueryService(
         embedding_provider=embedding_provider,
         chunk_repository=chunk_repository,
-        chat_provider=get_qa_chat_provider(request),
+        chat_provider=chat_provider,
         qa_log_repository=QALogRepository(db),
         reranker=get_qa_reranker(request) if use_any_rerank else None,
         input_cost_per_1m=settings.model_input_cost_per_1m,
         output_cost_per_1m=settings.model_output_cost_per_1m,
     )
     repository = EvaluationResultRepository(db)
+    answer_quality_judge = None
+    if settings.evaluation_judge_enabled:
+        judge_model = settings.evaluation_judge_model or settings.chat_model
+        judge_provider = (
+            chat_provider
+            if judge_model == settings.chat_model
+            else get_chat_provider(model=judge_model)
+        )
+        answer_quality_judge = LLMAnswerQualityJudge(
+            judge_provider,
+            model_name=judge_model,
+        )
     service = ExperimentMatrixService(
         evaluation_engine=OfflineEvaluationEngine(
             DatabaseEvaluationQuestionRunner(db, qa_service),
             repository,
+            answer_quality_judge,
         ),
         result_repository=repository,
         index_checker=chunk_repository,

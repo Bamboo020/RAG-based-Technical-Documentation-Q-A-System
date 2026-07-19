@@ -15,7 +15,7 @@ from app.repositories.knowledge_bases import (
 from app.schemas import KnowledgeBaseCreate, KnowledgeBaseResponse
 
 
-router = APIRouter(prefix="/api/knowledge-bases", tags=["knowledge-bases"])
+router = APIRouter(prefix="/knowledge-bases", tags=["knowledge-bases"])
 
 
 @router.post("", response_model=KnowledgeBaseResponse, status_code=status.HTTP_201_CREATED)

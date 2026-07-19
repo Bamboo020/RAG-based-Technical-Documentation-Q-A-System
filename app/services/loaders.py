@@ -6,6 +6,7 @@ from base64 import b64decode
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any, BinaryIO, Literal, TypeAlias
@@ -229,10 +230,12 @@ class GitHubReadmeLoader:
 
     source_type: SourceType = "github_readme"
 
-    def __init__(self, timeout: float = 10.0) -> None:
+    def __init__(self, timeout: float = 10.0, token: str | None = None) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
         self.timeout = timeout
+        selected_token = os.getenv("GITHUB_TOKEN", "") if token is None else token
+        self.token = selected_token.strip() or None
 
     def load(self, repository_url: str) -> ParsedDocument:
         owner, repository, normalized_url = self._parse_repository_url(repository_url)
@@ -313,14 +316,14 @@ class GitHubReadmeLoader:
         return owner, repository, f"https://github.com/{owner}/{repository}"
 
     def _request_json(self, url: str) -> dict[str, Any]:
-        request = Request(
-            url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "rag-tech-docs",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-        )
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "rag-tech-docs",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if self.token is not None:
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = Request(url, headers=headers)
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 payload = response.read()

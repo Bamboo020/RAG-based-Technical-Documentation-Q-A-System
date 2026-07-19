@@ -329,11 +329,11 @@ def _create_user_and_knowledge_base(
     client: TestClient,
     username: str,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    user_response = client.post("/api/users", json={"username": username})
+    user_response = client.post("/api/v1/users", json={"username": username})
     assert user_response.status_code == 201
     user = user_response.json()
     knowledge_base_response = client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers={"X-User-ID": user["id"]},
         json={"name": f"{username} docs"},
     )
@@ -354,7 +354,7 @@ def test_qa_api_returns_full_response_and_writes_qa_log(
     user, knowledge_base = _create_user_and_knowledge_base(client, "qa-owner")
 
     response = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -424,7 +424,7 @@ def test_qa_api_enforces_knowledge_base_ownership_without_model_calls(
     )
 
     response = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": other["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -451,7 +451,7 @@ def test_qa_api_validates_final_k_before_model_calls(
     user, knowledge_base = _create_user_and_knowledge_base(client, "qa-validation")
 
     response = client.post(
-        "/api/qa/query",
+        "/api/v1/qa/query",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],

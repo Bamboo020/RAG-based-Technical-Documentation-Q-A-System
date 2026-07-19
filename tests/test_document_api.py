@@ -92,12 +92,12 @@ def create_user_and_knowledge_base(
     username: str,
     knowledge_base_name: str,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    user_response = client.post("/api/users", json={"username": username})
+    user_response = client.post("/api/v1/users", json={"username": username})
     assert user_response.status_code == 201
     user = user_response.json()
     headers = {"X-User-ID": user["id"]}
     knowledge_base_response = client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers=headers,
         json={"name": knowledge_base_name},
     )
@@ -115,7 +115,7 @@ def upload_markdown(
     chunk_size: int = 256,
 ) -> object:
     return client.post(
-        "/api/documents/upload",
+        "/api/v1/documents/upload",
         headers={"X-User-ID": user_id},
         data={
             "knowledge_base_id": knowledge_base_id,
@@ -156,7 +156,7 @@ def test_upload_indexes_lists_and_deletes_document_chunks(
     document_id = response.json()["id"]
 
     detail = document_client.get(
-        f"/api/documents/{document_id}",
+        f"/api/v1/documents/{document_id}",
         headers={"X-User-ID": user["id"]},
     )
     assert detail.status_code == 200
@@ -165,7 +165,7 @@ def test_upload_indexes_lists_and_deletes_document_chunks(
     assert detail.json()["chunk_count"] == 1
 
     listing = document_client.get(
-        "/api/documents",
+        "/api/v1/documents",
         headers={"X-User-ID": user["id"]},
         params={"knowledge_base_id": knowledge_base["id"]},
     )
@@ -179,7 +179,7 @@ def test_upload_indexes_lists_and_deletes_document_chunks(
         assert chunks[0].heading == "Intro"
 
     deleted = document_client.delete(
-        f"/api/documents/{document_id}",
+        f"/api/v1/documents/{document_id}",
         headers={"X-User-ID": user["id"]},
     )
     assert deleted.status_code == 204
@@ -198,7 +198,7 @@ def test_duplicate_hash_is_scoped_to_one_knowledge_base(
     )
     headers = {"X-User-ID": user["id"]}
     second_response = document_client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers=headers,
         json={"name": "Second"},
     )
@@ -245,7 +245,7 @@ def test_pdf_upload_preserves_page_location(
     )
 
     response = document_client.post(
-        "/api/documents/upload",
+        "/api/v1/documents/upload",
         headers={"X-User-ID": user["id"]},
         data={"knowledge_base_id": knowledge_base["id"], "chunk_size": "512"},
         files={
@@ -286,7 +286,7 @@ def test_processing_failure_is_persisted_and_leaves_no_chunks(
     )
     document_id = response.json()["id"]
     detail = document_client.get(
-        f"/api/documents/{document_id}",
+        f"/api/v1/documents/{document_id}",
         headers={"X-User-ID": user["id"]},
     )
 
@@ -320,7 +320,7 @@ def test_file_validation_rejects_extension_and_size(
         content=b"12345",
     )
     invalid_chunk_size = document_client.post(
-        "/api/documents/upload",
+        "/api/v1/documents/upload",
         headers={"X-User-ID": user["id"]},
         data={"knowledge_base_id": knowledge_base["id"], "chunk_size": "128"},
         files={"file": ("guide.md", b"content", "text/markdown")},
@@ -364,7 +364,7 @@ def test_github_readme_import_uses_shared_pipeline(
     )
 
     response = document_client.post(
-        "/api/documents/github",
+        "/api/v1/documents/github",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -376,7 +376,7 @@ def test_github_readme_import_uses_shared_pipeline(
     assert response.status_code == 202
     document_id = response.json()["id"]
     detail = document_client.get(
-        f"/api/documents/{document_id}",
+        f"/api/v1/documents/{document_id}",
         headers={"X-User-ID": user["id"]},
     )
     assert detail.json()["source_type"] == "github_readme"
@@ -405,7 +405,7 @@ def test_github_download_failure_is_saved_on_document(
     )
 
     response = document_client.post(
-        "/api/documents/github",
+        "/api/v1/documents/github",
         headers={"X-User-ID": user["id"]},
         json={
             "knowledge_base_id": knowledge_base["id"],
@@ -436,11 +436,11 @@ def test_document_reads_are_owner_isolated(document_client: TestClient) -> None:
     )
 
     hidden_detail = document_client.get(
-        f"/api/documents/{uploaded.json()['id']}",
+        f"/api/v1/documents/{uploaded.json()['id']}",
         headers={"X-User-ID": other["id"]},
     )
     hidden_list = document_client.get(
-        "/api/documents",
+        "/api/v1/documents",
         headers={"X-User-ID": other["id"]},
     )
     forbidden_upload = upload_markdown(

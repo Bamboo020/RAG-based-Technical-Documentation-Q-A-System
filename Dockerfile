@@ -6,13 +6,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+COPY constraints.txt requirements.txt ./
+RUN python -m pip install \
+        --index-url https://download.pytorch.org/whl/cpu \
+        "torch==2.9.1+cpu" \
+    && python -m pip install -c constraints.txt -r requirements.txt
+
+# Application changes do not invalidate the large dependency layer above.
 COPY pyproject.toml README.md ./
 COPY app ./app
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY ui ./ui
-
-RUN python -m pip install .
+COPY scripts ./scripts
+COPY eval_data ./eval_data
+COPY docs ./docs
 
 EXPOSE 8000 8501
 

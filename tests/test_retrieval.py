@@ -122,11 +122,11 @@ def create_user_and_knowledge_base(
     *,
     username: str,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    user_response = client.post("/api/users", json={"username": username})
+    user_response = client.post("/api/v1/users", json={"username": username})
     assert user_response.status_code == 201
     user = user_response.json()
     knowledge_base_response = client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers={"X-User-ID": user["id"]},
         json={"name": f"{username} docs"},
     )
@@ -339,7 +339,7 @@ def test_retrieval_api_isolates_other_users(
         return [expected]
 
     monkeypatch.setattr(ChunkRepository, "search_similar", fake_search)
-    path = f"/api/knowledge-bases/{owner_knowledge_base['id']}/retrieve"
+    path = f"/api/v1/knowledge-bases/{owner_knowledge_base['id']}/retrieve"
 
     owner_response = client.post(
         path,
@@ -397,7 +397,7 @@ def test_retrieval_api_returns_rerank_score_and_latency_header(
     monkeypatch.setattr(app.state, "reranker", reranker, raising=False)
 
     response = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": owner["id"]},
         json={"query": "best", "rerank": True, "final_k": 1},
     )
@@ -430,7 +430,7 @@ def test_retrieval_api_validates_candidate_k(
     )
 
     response = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": owner["id"]},
         json={"query": "query", "candidate_k": candidate_k},
     )
@@ -451,7 +451,7 @@ def test_retrieval_api_validates_final_k(
     )
 
     response = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": owner["id"]},
         json={"query": "query", "final_k": final_k},
     )
@@ -470,7 +470,7 @@ def test_retrieval_api_rejects_final_k_greater_than_candidate_k(
     )
 
     response = client.post(
-        f"/api/knowledge-bases/{knowledge_base['id']}/retrieve",
+        f"/api/v1/knowledge-bases/{knowledge_base['id']}/retrieve",
         headers={"X-User-ID": owner["id"]},
         json={"query": "query", "candidate_k": 5, "final_k": 6},
     )

@@ -43,15 +43,15 @@ class RAGAPIClient:
         self._client.close()
 
     def create_user(self, username: str) -> dict[str, Any]:
-        return self._request("POST", "/api/users", json={"username": username})
+        return self._request("POST", "/api/v1/users", json={"username": username})
 
     def get_user(self, user_id: str) -> dict[str, Any]:
-        return self._request("GET", f"/api/users/{user_id}")
+        return self._request("GET", f"/api/v1/users/{user_id}")
 
     def list_knowledge_bases(self, user_id: str) -> list[dict[str, Any]]:
         return self._request(
             "GET",
-            "/api/knowledge-bases",
+            "/api/v1/knowledge-bases",
             headers=self._user_headers(user_id),
         )
 
@@ -64,7 +64,7 @@ class RAGAPIClient:
     ) -> dict[str, Any]:
         return self._request(
             "POST",
-            "/api/knowledge-bases",
+            "/api/v1/knowledge-bases",
             headers=self._user_headers(user_id),
             json={"name": name, "description": description or None},
         )
@@ -76,7 +76,7 @@ class RAGAPIClient:
     ) -> list[dict[str, Any]]:
         return self._request(
             "GET",
-            "/api/documents",
+            "/api/v1/documents",
             headers=self._user_headers(user_id),
             params={"knowledge_base_id": knowledge_base_id},
         )
@@ -93,7 +93,7 @@ class RAGAPIClient:
     ) -> dict[str, Any]:
         return self._request(
             "POST",
-            "/api/documents/upload",
+            "/api/v1/documents/upload",
             headers=self._user_headers(user_id),
             data={
                 "knowledge_base_id": knowledge_base_id,
@@ -112,7 +112,7 @@ class RAGAPIClient:
     ) -> dict[str, Any]:
         return self._request(
             "POST",
-            "/api/documents/github",
+            "/api/v1/documents/github",
             headers=self._user_headers(user_id),
             json={
                 "knowledge_base_id": knowledge_base_id,
@@ -124,7 +124,7 @@ class RAGAPIClient:
     def delete_document(self, user_id: str, document_id: str) -> None:
         self._request(
             "DELETE",
-            f"/api/documents/{document_id}",
+            f"/api/v1/documents/{document_id}",
             headers=self._user_headers(user_id),
         )
 
@@ -140,7 +140,7 @@ class RAGAPIClient:
     ) -> dict[str, Any]:
         return self._request(
             "POST",
-            "/api/qa/query",
+            "/api/v1/qa/query",
             headers=self._user_headers(user_id),
             json={
                 "knowledge_base_id": knowledge_base_id,
@@ -164,7 +164,7 @@ class RAGAPIClient:
 
         return self._request(
             "POST",
-            "/api/experiments",
+            "/api/v1/experiments",
             headers=self._user_headers(user_id),
             json={
                 "run_all": run_all,
@@ -180,7 +180,7 @@ class RAGAPIClient:
 
         return self._request(
             "GET",
-            "/api/experiments",
+            "/api/v1/experiments",
             headers=self._user_headers(user_id),
         )
 
@@ -189,7 +189,7 @@ class RAGAPIClient:
 
         return self._request(
             "GET",
-            f"/api/experiments/{run_id}",
+            f"/api/v1/experiments/{run_id}",
             headers=self._user_headers(user_id),
         )
 

@@ -63,7 +63,7 @@ def api_client(api_database: Engine) -> Generator[TestClient, None, None]:
 
 
 def create_user(client: TestClient, username: str) -> dict[str, str]:
-    response = client.post("/api/users", json={"username": username})
+    response = client.post("/api/v1/users", json={"username": username})
     assert response.status_code == 201
     return response.json()
 
@@ -75,16 +75,16 @@ def user_headers(user: dict[str, str]) -> dict[str, str]:
 def test_users_can_be_created_and_read(api_client: TestClient) -> None:
     user = create_user(api_client, "alice")
 
-    response = api_client.get(f"/api/users/{user['id']}")
+    response = api_client.get(f"/api/v1/users/{user['id']}")
 
     assert response.status_code == 200
     assert response.json() == user
 
 
 def test_unknown_or_missing_user_header_is_rejected(api_client: TestClient) -> None:
-    missing = api_client.get("/api/knowledge-bases")
+    missing = api_client.get("/api/v1/knowledge-bases")
     unknown = api_client.get(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers={"X-User-ID": "9e76ce2e-0f56-4c60-9cdf-b0c82fb6849e"},
     )
 
@@ -101,12 +101,12 @@ def test_knowledge_base_reads_and_deletes_are_isolated(
     bob_headers = user_headers(bob)
 
     alice_kb_response = api_client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers=alice_headers,
         json={"name": "Alice docs", "description": "Private"},
     )
     bob_kb_response = api_client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers=bob_headers,
         json={"name": "Bob docs"},
     )
@@ -115,26 +115,26 @@ def test_knowledge_base_reads_and_deletes_are_isolated(
     alice_kb = alice_kb_response.json()
     bob_kb = bob_kb_response.json()
 
-    alice_list = api_client.get("/api/knowledge-bases", headers=alice_headers)
-    bob_list = api_client.get("/api/knowledge-bases", headers=bob_headers)
+    alice_list = api_client.get("/api/v1/knowledge-bases", headers=alice_headers)
+    bob_list = api_client.get("/api/v1/knowledge-bases", headers=bob_headers)
     assert [item["id"] for item in alice_list.json()] == [alice_kb["id"]]
     assert [item["id"] for item in bob_list.json()] == [bob_kb["id"]]
 
     assert (
         api_client.get(
-            f"/api/knowledge-bases/{alice_kb['id']}", headers=bob_headers
+            f"/api/v1/knowledge-bases/{alice_kb['id']}", headers=bob_headers
         ).status_code
         == 404
     )
     assert (
         api_client.delete(
-            f"/api/knowledge-bases/{alice_kb['id']}", headers=bob_headers
+            f"/api/v1/knowledge-bases/{alice_kb['id']}", headers=bob_headers
         ).status_code
         == 404
     )
     assert (
         api_client.get(
-            f"/api/knowledge-bases/{alice_kb['id']}", headers=alice_headers
+            f"/api/v1/knowledge-bases/{alice_kb['id']}", headers=alice_headers
         ).status_code
         == 200
     )
@@ -147,7 +147,7 @@ def test_deleting_knowledge_base_cascades_to_documents_and_chunks(
     user = create_user(api_client, "cascade-owner")
     headers = user_headers(user)
     knowledge_base_response = api_client.post(
-        "/api/knowledge-bases",
+        "/api/v1/knowledge-bases",
         headers=headers,
         json={"name": "Disposable"},
     )
@@ -178,7 +178,7 @@ def test_deleting_knowledge_base_cascades_to_documents_and_chunks(
         session.commit()
 
     response = api_client.delete(
-        f"/api/knowledge-bases/{knowledge_base_id}", headers=headers
+        f"/api/v1/knowledge-bases/{knowledge_base_id}", headers=headers
     )
 
     assert response.status_code == 204
